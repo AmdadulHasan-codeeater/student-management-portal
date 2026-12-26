@@ -8,11 +8,11 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   google_denied: "Google sign-in was cancelled.",
   google_failed: "Google sign-in failed. Please try again.",
   email_not_verified: "Your Google account email is not verified.",
+  domain_not_allowed: "Use your university Google account.",
 };
 
 function getOAuthErrorMessage(code: string | null): string {
   if (!code) return "";
-
   return OAUTH_ERROR_MESSAGES[code] ?? "Sign-in failed. Please try again.";
 }
 
@@ -24,6 +24,8 @@ export default function LoginPage({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -34,6 +36,9 @@ export default function LoginPage({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
     setFormError("");
 
     try {
@@ -42,6 +47,8 @@ export default function LoginPage({
       navigate("/dashboard");
     } catch (err) {
       setFormError((err as Error).message);
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -54,17 +61,30 @@ export default function LoginPage({
           value={username}
           onChange={(e) => setUsername(e.target.value)}
         />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <button type="submit">Log in</button>
+        <div>
+          <input
+            type={showPassword ? "text" : "password"}
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((visible) => !visible)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+          >
+            {showPassword ? "Hide" : "Show"}
+          </button>
+        </div>
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Logging in..." : "Log in"}
+        </button>
       </form>
+
       <a className="btn-ghost oauth-link" href="/api/auth/google">
         Sign in with Google
       </a>
+
       {displayedError && (
         <p className="error" role="alert">
           {displayedError}
