@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { renderWithRouter, mockedApi } from '../helpers';
 
 vi.mock('../../../frontend/src/api');
@@ -10,6 +11,11 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+async function typeCredentials(user: UserEvent) {
+  await user.type(screen.getByPlaceholderText('Username'), 'test-instructor');
+  await user.type(screen.getByPlaceholderText('Password'), 'not-a-real-password');
+}
+
 describe('LoginPage', () => {
   it('renders the instructor login form and the Sign in with Google link', () => {
     renderWithRouter(<LoginPage onLogin={vi.fn()} />, {
@@ -19,7 +25,7 @@ describe('LoginPage', () => {
 
     expect(screen.getByRole('heading', { name: /Instructor Login/ })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Username')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Password')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Password')).toHaveAttribute('type', 'password');
     expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
 
     const googleLink = screen.getByRole('link', { name: 'Sign in with Google' });
@@ -45,11 +51,11 @@ describe('LoginPage', () => {
   });
 
   it('disables the login button while the login request is in progress', async () => {
-    let finishLogin!: () => void;
+    let finishLogin!: (result: { ok: true }) => void;
 
     mockedApi.login.mockImplementationOnce(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<{ ok: true }>((resolve) => {
           finishLogin = resolve;
         }),
     );
@@ -71,7 +77,7 @@ describe('LoginPage', () => {
 
     expect(loadingButton).toBeDisabled();
 
-    finishLogin();
+    finishLogin({ ok: true });
 
     await waitFor(() => {
       expect(onLogin).toHaveBeenCalledTimes(1);
@@ -113,5 +119,88 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Invalid credentials');
     });
+  });
+
+  it('logs in once with the typed credentials and goes to the dashboard', async () => {
+    mockedApi.login.mockResolvedValueOnce({ ok: true });
+    const onLogin = vi.fn().mockResolvedValue(undefined);
+
+    const { user } = renderWithRouter(<LoginPage onLogin={onLogin} />, {
+      route: '/login',
+      path: '/login',
+    });
+
+    await typeCredentials(user);
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/dashboard');
+    });
+    expect(mockedApi.login).toHaveBeenCalledTimes(1);
+    expect(mockedApi.login).toHaveBeenCalledWith('test-instructor', 'not-a-real-password');
+    expect(onLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the error and stays on the login page when login fails', async () => {
+    mockedApi.login.mockRejectedValueOnce(new Error('Invalid credentials'));
+    const onLogin = vi.fn();
+
+    const { user } = renderWithRouter(<LoginPage onLogin={onLogin} />, {
+      route: '/login',
+      path: '/login',
+    });
+
+    await typeCredentials(user);
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveClass('error');
+    expect(alert).toHaveTextContent('Invalid credentials');
+    expect(onLogin).not.toHaveBeenCalled();
+    expect(screen.getByTestId('location')).toHaveTextContent('/login');
+  });
+
+  it('clears the previous error on the next successful attempt', async () => {
+    mockedApi.login
+      .mockRejectedValueOnce(new Error('Invalid credentials'))
+      .mockResolvedValueOnce({ ok: true });
+    const onLogin = vi.fn().mockResolvedValue(undefined);
+
+    // The default catch-all path keeps the page mounted after navigating,
+    // so the error cannot disappear just because the page was unmounted.
+    const { user } = renderWithRouter(<LoginPage onLogin={onLogin} />, {
+      route: '/login',
+    });
+
+    await typeCredentials(user);
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials');
+
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/dashboard');
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(onLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits the form when Enter is pressed in the password field', async () => {
+    mockedApi.login.mockResolvedValueOnce({ ok: true });
+    const onLogin = vi.fn().mockResolvedValue(undefined);
+
+    const { user } = renderWithRouter(<LoginPage onLogin={onLogin} />, {
+      route: '/login',
+      path: '/login',
+    });
+
+    await typeCredentials(user);
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/dashboard');
+    });
+    expect(mockedApi.login).toHaveBeenCalledTimes(1);
+    expect(mockedApi.login).toHaveBeenCalledWith('test-instructor', 'not-a-real-password');
   });
 });
