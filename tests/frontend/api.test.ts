@@ -161,6 +161,9 @@ const apiCases = [
   { name: 'createCheckpoint', call: () => api.createCheckpoint('Checkpoint 1'), url: '/api/checkpoints', method: 'POST', body: { name: 'Checkpoint 1' } },
   { name: 'updateCheckpoint', call: () => api.updateCheckpoint(1, 'Checkpoint 1'), url: '/api/checkpoints/1', method: 'PUT', body: { name: 'Checkpoint 1' } },
   { name: 'deleteCheckpoint', call: () => api.deleteCheckpoint(1), url: '/api/checkpoints/1', method: 'DELETE' },
+  { name: 'createRubricItem', call: () => api.createRubricItem(1, {} as never), url: '/api/checkpoints/1/items', method: 'POST', body: {} },
+  { name: 'updateRubricItem', call: () => api.updateRubricItem(1, {} as never), url: '/api/rubric-items/1', method: 'PUT', body: {} },
+  { name: 'deleteRubricItem', call: () => api.deleteRubricItem(1), url: '/api/rubric-items/1', method: 'DELETE' },
 
   { name: 'getDashboard', call: () => api.getDashboard(), url: '/api/dashboard', method: 'GET' },
 ] as const;
